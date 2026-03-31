@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trippie AI — Architecture Diagram</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #e6edf3; line-height: 1.6; padding: 40px 20px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1 { text-align: center; font-size: 2.2rem; margin-bottom: 8px; background: linear-gradient(135deg, #58a6ff, #f78166); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    h2 { font-size: 1.5rem; margin: 40px 0 16px; color: #58a6ff; border-bottom: 1px solid #21262d; padding-bottom: 8px; }
+    h3 { font-size: 1.15rem; margin: 24px 0 12px; color: #f0883e; }
+    .subtitle { text-align: center; color: #8b949e; margin-bottom: 40px; font-size: 1.05rem; }
+    .diagram-box { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 32px 24px; margin: 24px 0; overflow-x: auto; }
+    .diagram-box .mermaid { display: flex; justify-content: center; }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin: 16px 0; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 20px; }
+    .card-tag { font-size: 0.7rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; display: inline-block; margin-bottom: 8px; }
+    .tag-phase1 { background: #1f6feb33; color: #58a6ff; }
+    .tag-phase2 { background: #238636aa; color: #56d364; }
+    .tag-phase3 { background: #f0883e33; color: #f0883e; }
+    .tag-phase4 { background: #bc8cff33; color: #bc8cff; }
+    .card h4 { margin: 4px 0 8px; font-size: 1.05rem; }
+    .card p { color: #8b949e; font-size: 0.9rem; }
+    .card .agents { color: #f0883e; font-size: 0.82rem; margin-top: 8px; }
+    .card .tools { color: #56d364; font-size: 0.82rem; }
+    .card .llm { color: #bc8cff; font-size: 0.82rem; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.9rem; }
+    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #21262d; }
+    th { color: #58a6ff; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    td { color: #c9d1d9; }
+    .highlight { background: #1f6feb22; border-left: 3px solid #58a6ff; padding: 16px 20px; border-radius: 6px; margin: 16px 0; }
+    .state-tree { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.85rem; color: #7ee787; background: #0d1117; padding: 20px; border-radius: 8px; border: 1px solid #21262d; overflow-x: auto; white-space: pre; line-height: 1.5; }
+    .journey-step { display: flex; align-items: flex-start; gap: 16px; margin: 12px 0; padding: 14px 18px; background: #161b22; border-radius: 8px; border-left: 3px solid #30363d; }
+    .journey-step.active { border-left-color: #58a6ff; }
+    .journey-step .num { font-size: 1.3rem; font-weight: 700; color: #58a6ff; min-width: 30px; }
+    .journey-step .desc { flex: 1; }
+    .journey-step .desc strong { color: #f0883e; }
+    .journey-step .desc .route { color: #56d364; font-family: monospace; font-size: 0.82rem; }
+    .arrow-down { text-align: center; color: #30363d; font-size: 1.4rem; margin: -4px 0; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <h1>🗺️ Trippie AI — Architecture Diagram</h1>
+  <p class="subtitle">Multi-Agent Travel Planner built with CrewAI • 13 Crews • 20+ Agents • 5 Tools • GPT-4o/GPT-4o-mini</p>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>1. High-Level System Architecture</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <div class="diagram-box">
+    <div class="mermaid">
+      graph TB
+        subgraph USER["👤 User Interface (Chat)"]
+          U[User sends message]
+        end
+
+        subgraph ENTRY["🚀 main.py — Entry Point"]
+          M1[Load env / AgentOps init]
+          M2[Create or restore TravelState]
+          M3[TrippieFlow.kickoff]
+        end
+
+        subgraph FLOW["🧠 flow.py — TrippieFlow Orchestrator"]
+          direction TB
+          F1["@start: intake()"]
+          F2["@router: intent_router()"]
+          F3["@listen: crew steps"]
+          F4["@router: post_vibe / post_flight / post_hotel"]
+          F5["suggestions_step() — TERMINAL"]
+        end
+
+        subgraph STATE["📦 TravelState (Shared)"]
+          S1[trip_context]
+          S2[vibe_profile]
+          S3[destinations / flights / hotels]
+          S4[itinerary]
+          S5[chat_response + suggestions]
+        end
+
+        subgraph CREWS["🤖 13 Specialized Crews"]
+          C1["ClarifyCrew"]
+          C2["VibeCrew"]
+          C3["DestinationCrew"]
+          C4["FlightCrew"]
+          C5["HotelCrew"]
+          C6["ItineraryCrew"]
+          C7["Modification Crews"]
+          C8["SuggestionCrew"]
+        end
+
+        subgraph TOOLS["🔧 External API Tools"]
+          T1["FlightSearchTool"]
+          T2["HotelSearchTool"]
+          T3["DestinationSearchTool"]
+          T4["TripAdvisorTool"]
+          T5["OSMAmenityTool ✅ LIVE"]
+        end
+
+        subgraph LLM["🧬 LLM Layer"]
+          L1["GPT-4o-mini (fast/cheap)"]
+          L2["GPT-4o (smart/creative)"]
+        end
+
+        U --> M1 --> M2 --> M3
+        M3 --> F1 --> F2 --> F3 --> F4 --> F5
+        F3 <--> CREWS
+        CREWS <--> STATE
+        CREWS <--> TOOLS
+        CREWS <--> LLM
+        F5 --> U
+
+        style USER fill:#1f6feb33,stroke:#58a6ff
+        style ENTRY fill:#21262d,stroke:#30363d
+        style FLOW fill:#238636aa,stroke:#56d364
+        style STATE fill:#f0883e33,stroke:#f0883e
+        style CREWS fill:#bc8cff22,stroke:#bc8cff
+        style TOOLS fill:#56d36422,stroke:#56d364
+        style LLM fill:#f778ba22,stroke:#f778ba
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>2. Complete Flow Routing Diagram</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <div class="diagram-box">
+    <div class="mermaid">
+      flowchart TD
+        START(["🟢 User Message"]) --> INTAKE["@start: intake()<br/>ClarifyCrew extracts fields<br/>Sets current_step"]
+
+        INTAKE --> ROUTER{"@router:<br/>intent_router()"}
+
+        ROUTER -->|clarify_init| CI["ClarifyInitCrew<br/>First-time greeting"]
+        ROUTER -->|clarify| CL["ClarifyCrew<br/>Collect missing field"]
+        ROUTER -->|destinations| DEST["DestinationCrew<br/>Fetch + rank cities"]
+        ROUTER -->|flights| FLI["FlightCrew<br/>Search + select"]
+        ROUTER -->|hotels| HOT["HotelCrew<br/>Search + select"]
+        ROUTER -->|itinerary| ITI["ItineraryCrew<br/>Build N days parallel"]
+        ROUTER -->|flight_modify| FM["FlightModifyCrew"]
+        ROUTER -->|flight_time_search| FTS["FlightTimeSearchCrew"]
+        ROUTER -->|hotel_modify| HM["HotelModifyCrew"]
+        ROUTER -->|itinerary_patch| IP["ItineraryPatchCrew"]
+        ROUTER -->|modification| SM["SmartModificationCrew"]
+        ROUTER -->|nearby_restaurants| NR["NearbyRestaurantsCrew"]
+
+        CL --> VIBE["VibeCrew<br/>Profile psychology"]
+        VIBE --> PVR{"post_vibe_router()<br/>1. Mod shortcut<br/>2. Itin confirm<br/>3. LLM Router<br/>4. Fallback"}
+
+        PVR -->|"fields missing"| CL2["→ clarify"]
+        PVR -->|"confirmed"| ITI2["→ itinerary"]
+        PVR -->|"mod detected"| MOD["→ modification crews"]
+        PVR -->|"ready for plan"| DEST2["→ destinations"]
+
+        FLI --> PFR{"post_flight_router()"}
+        PFR -->|standard| HOT2["→ hotels"]
+        PFR -->|modification mode| SUG2["→ suggestions"]
+
+        HOT --> PHR{"post_hotel_router()"}
+        PHR -->|always| ITI3["→ itinerary"]
+
+        CI --> SUG["SuggestionCrew<br/>Generate UI chips"]
+        DEST --> SUG
+        ITI --> SUG
+        IP --> SUG
+        FM --> SUG
+        FTS --> SUG
+        HM --> SUG
+        NR --> SUG
+        SM --> SUG
+
+        SUG --> DONE(["🔵 Response to User<br/>chat_response + suggestions"])
+
+        style START fill:#238636,stroke:#56d364,color:#fff
+        style DONE fill:#1f6feb,stroke:#58a6ff,color:#fff
+        style ROUTER fill:#f0883e33,stroke:#f0883e
+        style PVR fill:#f0883e33,stroke:#f0883e
+        style PFR fill:#f0883e33,stroke:#f0883e
+        style PHR fill:#f0883e33,stroke:#f0883e
+        style VIBE fill:#bc8cff33,stroke:#bc8cff
+        style SUG fill:#238636aa,stroke:#56d364
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>3. Inside Each Crew — Agent Pipelines</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <div class="diagram-box">
+    <div class="mermaid">
+      flowchart LR
+        subgraph CLARIFY["ClarifyCrew (Sequential)"]
+          direction LR
+          EA["🤖 ExtractorAgent<br/>GPT-4o-mini<br/>temp=0.1"] -->|"ExtractedFields<br/>(JSON)"| TA["🤖 TrippieAgent<br/>GPT-4o<br/>temp=0.7"]
+        end
+
+        subgraph DEST["DestinationCrew (Sequential)"]
+          direction LR
+          DF["🤖 FetcherAgent<br/>GPT-4o + DestSearchTool"] -->|"City list<br/>with metadata"| DR["🤖 RankerAgent<br/>GPT-4o"]
+        end
+
+        subgraph FLIGHT["FlightCrew (Sequential)"]
+          direction LR
+          FS["🤖 SearchAgent<br/>GPT-4o-mini + FlightTool"] -->|"All flight<br/>options"| FSL["🤖 SelectorAgent<br/>GPT-4o"]
+        end
+
+        subgraph HOTEL["HotelCrew (Sequential)"]
+          direction LR
+          HS["🤖 SearchAgent<br/>GPT-4o-mini + HotelTool"] -->|"All hotel<br/>options"| HSL["🤖 SelectorAgent<br/>GPT-4o"]
+        end
+
+        subgraph ITIN["ItineraryCrew (Sequential + Parallel Days)"]
+          direction LR
+          QG["🤖 QueryGenAgent<br/>GPT-4o"] -->|queries| D1["🤖 DayBuilder×N<br/>PARALLEL async"]
+          D1 -->|"All days"| IA["🤖 AssemblerAgent<br/>GPT-4o"]
+        end
+
+        style CLARIFY fill:#1f6feb22,stroke:#58a6ff
+        style DEST fill:#23863622,stroke:#56d364
+        style FLIGHT fill:#f0883e22,stroke:#f0883e
+        style HOTEL fill:#bc8cff22,stroke:#bc8cff
+        style ITIN fill:#f778ba22,stroke:#f778ba
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>4. All 15 Crews at a Glance</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <div class="card-grid">
+    <div class="card">
+      <span class="card-tag tag-phase1">Phase 1 — Conversation</span>
+      <h4>1. ClarifyInitCrew</h4>
+      <p>First message only. Trippie greets user and asks about travel group.</p>
+      <div class="agents">👤 ExtractorAgent + TrippieAgent</div>
+      <div class="llm">🧬 GPT-4o-mini + GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase1">Phase 1 — Conversation</span>
+      <h4>2. ClarifyCrew</h4>
+      <p>Every subsequent message. Extracts data, asks for next missing field, builds trip context.</p>
+      <div class="agents">👤 ExtractorAgent + TrippieAgent</div>
+      <div class="llm">🧬 GPT-4o-mini + GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase1">Phase 1 — Understanding</span>
+      <h4>3. VibeCrew</h4>
+      <p>Runs after every clarify step. Reads psychology signals from conversation to build traveler profile.</p>
+      <div class="agents">👤 VibeProfilerAgent</div>
+      <div class="llm">🧬 GPT-4o-mini</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase2">Phase 2 — Planning</span>
+      <h4>4. DestinationCrew</h4>
+      <p>Fetches candidate cities, ranks by popularity + interests + season + group type.</p>
+      <div class="agents">👤 FetcherAgent + RankerAgent</div>
+      <div class="tools">🔧 DestinationSearchTool</div>
+      <div class="llm">🧬 GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase2">Phase 2 — Planning</span>
+      <h4>5. FlightCrew</h4>
+      <p>Searches available flights and selects the best one based on traveler preferences.</p>
+      <div class="agents">👤 SearchAgent + SelectorAgent</div>
+      <div class="tools">🔧 FlightSearchTool</div>
+      <div class="llm">🧬 GPT-4o-mini + GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase2">Phase 2 — Planning</span>
+      <h4>6. HotelCrew</h4>
+      <p>Searches hotels and picks best match: boutique for couples, kid-friendly for families.</p>
+      <div class="agents">👤 SearchAgent + SelectorAgent</div>
+      <div class="tools">🔧 HotelSearchTool</div>
+      <div class="llm">🧬 GPT-4o-mini + GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase2">Phase 2 — Planning</span>
+      <h4>7. ItineraryCrew</h4>
+      <p>Most complex. Generates N day-tasks IN PARALLEL. Each day = 3-4 activities with real places.</p>
+      <div class="agents">👤 QueryGenAgent + DayBuilder×N + AssemblerAgent</div>
+      <div class="tools">🔧 TripAdvisorTool + OSMAmenityTool</div>
+      <div class="llm">🧬 GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase3">Phase 3 — Modifications</span>
+      <h4>8. ItineraryPatchCrew</h4>
+      <p>Surgical single-day edit: add/remove/replace one activity without touching the rest.</p>
+      <div class="agents">👤 PatchAgent</div>
+      <div class="tools">🔧 TripAdvisorTool</div>
+      <div class="llm">🧬 GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase3">Phase 3 — Modifications</span>
+      <h4>9. FlightModifyCrew</h4>
+      <p>User wants a different flight after plan is built. Searches alternatives.</p>
+      <div class="agents">👤 FlightModifyAgent</div>
+      <div class="tools">🔧 FlightSearchTool</div>
+      <div class="llm">🧬 GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase3">Phase 3 — Modifications</span>
+      <h4>10. FlightTimeSearchCrew</h4>
+      <p>"Show me morning flights" — time-specific flight search.</p>
+      <div class="agents">👤 FlightTimeAgent</div>
+      <div class="tools">🔧 FlightSearchTool</div>
+      <div class="llm">🧬 GPT-4o-mini</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase3">Phase 3 — Modifications</span>
+      <h4>11. HotelModifyCrew</h4>
+      <p>"I want something with a pool" — hotel change post-itinerary.</p>
+      <div class="agents">👤 HotelModifyAgent</div>
+      <div class="tools">🔧 HotelSearchTool</div>
+      <div class="llm">🧬 GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase3">Phase 3 — Modifications</span>
+      <h4>12. SmartModificationCrew</h4>
+      <p>Catch-all coordinator for unclear post-itinerary changes. Has ALL tools.</p>
+      <div class="agents">👤 SmartModAgent</div>
+      <div class="tools">🔧 ALL 4 tools</div>
+      <div class="llm">🧬 GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase4">Phase 4 — Services</span>
+      <h4>13. NearbyRestaurantsCrew</h4>
+      <p>Concierge restaurant discovery near hotel. Matches food prefs + budget.</p>
+      <div class="agents">👤 RestaurantAgent</div>
+      <div class="tools">🔧 TripAdvisorTool + OSMAmenityTool</div>
+      <div class="llm">🧬 GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase4">Phase 4 — Services</span>
+      <h4>14. NearbyAmenitiesCrew</h4>
+      <p>"Nearest pharmacy / ATM / hospital" — real OpenStreetMap Overpass data.</p>
+      <div class="agents">👤 AmenityAgent</div>
+      <div class="tools">🔧 OSMAmenityTool ✅ LIVE API</div>
+      <div class="llm">🧬 GPT-4o</div>
+    </div>
+    <div class="card">
+      <span class="card-tag tag-phase4">Phase 4 — Terminal</span>
+      <h4>15. SuggestionCrew</h4>
+      <p>ALWAYS the last step. Generates 3-5 clickable UI suggestion chips.</p>
+      <div class="agents">👤 SuggestionAgent</div>
+      <div class="llm">🧬 GPT-4o-mini</div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>5. TravelState — Shared Data Model</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <div class="state-tree">
+TravelState
+├── messages[]                  ← Full conversation history (last 20 sent to crews)
+├── user_input                  ← Latest user message
+│
+├── trip_context (TripContext)
+│   ├── source                  ← "Chennai"
+│   ├── destination             ← "Japan"
+│   ├── start_date / end_date   ← "2026-04-15" / "2026-04-22"
+│   ├── num_days                ← 7
+│   ├── trip_type               ← "couple"
+│   ├── occasion                ← "honeymoon"
+│   ├── people_count            ← 2
+│   ├── kids / elders           ← false / false
+│   ├── flight_class            ← "business"
+│   ├── food_preference         ← "both"
+│   ├── interests[]             ← ["culture", "food", "romance"]
+│   ├── pace                    ← "moderate"
+│   ├── budget_level            ← "luxury"
+│   └── itinerary_confirmed     ← true when user says "build it!"
+│
+├── vibe_profile{}              ← {luxury_preference: "high", tone: "excited", ...}
+│
+├── destinations[]              ← [{city: "Tokyo", score: 0.95, top_pick: true, ...}]
+├── flights[] / return_flights[]← [{airline: "ANA", price: 850, stops: 0, ...}]
+├── selected_flight             ← Best outbound flight
+├── selected_return_flight      ← Best return flight
+├── hotels[]                    ← [{name: "Aman Tokyo", stars: 5, price: 520, ...}]
+├── selected_hotel              ← Best hotel match
+├── itinerary[]                 ← [{day: 1, city: "Tokyo", activities: [...]}]
+│
+├── current_step                ← Routing signal: "clarify" | "flights" | ...
+├── modification_node           ← "flights" | "hotels" | "itinerary" | ...
+├── modification_request        ← "add sunset dinner to day 4"
+├── modification_target_day     ← 4
+│
+├── chat_response               ← "Here's your 7-day Japan honeymoon itinerary! 🇯🇵"
+└── suggestions[]               ← ["Looks perfect!", "Change day 3", "Swap hotel"]
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>6. Example User Journey — Step by Step</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <div class="journey-step active">
+    <span class="num">1</span>
+    <div class="desc">
+      <strong>User:</strong> "Hey, I want to plan a honeymoon!"<br>
+      <span class="route">→ intake() → ClarifyCrew extracts {occasion: honeymoon, trip_type: couple}<br>
+      → intent_router → "clarify_init" → ClarifyInitCrew<br>
+      → Trippie: "Welcome! Who are you traveling with — just the two of you?"<br>
+      → Suggestions: [Just us two | With family | With friends]</span>
+    </div>
+  </div>
+  <div class="arrow-down">▼</div>
+  <div class="journey-step">
+    <span class="num">2</span>
+    <div class="desc">
+      <strong>User:</strong> "Just me and my wife, going to Japan"<br>
+      <span class="route">→ extracts {people_count: 2, destination: Japan}<br>
+      → ClarifyCrew → VibeCrew → post_vibe_router → LLM Router → "clarify"<br>
+      → Trippie: "Japan — lovely choice for a honeymoon. Where are you flying from?"</span>
+    </div>
+  </div>
+  <div class="arrow-down">▼</div>
+  <div class="journey-step">
+    <span class="num">3–7</span>
+    <div class="desc">
+      <strong>Collecting remaining fields one by one...</strong><br>
+      <span class="route">source → dates → flight_class → food_preference → hotel_budget → interests → pace<br>
+      Each turn: ClarifyCrew → VibeCrew → post_vibe_router → "clarify" (still missing fields)</span>
+    </div>
+  </div>
+  <div class="arrow-down">▼</div>
+  <div class="journey-step active">
+    <span class="num">8</span>
+    <div class="desc">
+      <strong>User:</strong> "Yes, build my itinerary!"<br>
+      <span class="route">→ extracts {itinerary_confirmed: true}<br>
+      → post_vibe_router → "destinations" (need city recommendations first)<br>
+      → DestinationCrew → ranks Tokyo, Kyoto, Osaka → picks top 2<br>
+      → FlightCrew → searches Chennai→Tokyo → selects best business class flight<br>
+      → post_flight_router → "hotels"<br>
+      → HotelCrew → searches hotels → selects luxury boutique hotel<br>
+      → post_hotel_router → "itinerary"<br>
+      → ItineraryCrew → generates 7 days IN PARALLEL → assembles full plan<br>
+      → Trippie: "Here's your 7-day Japan honeymoon itinerary! 🇯🇵"</span>
+    </div>
+  </div>
+  <div class="arrow-down">▼</div>
+  <div class="journey-step">
+    <span class="num">9</span>
+    <div class="desc">
+      <strong>User:</strong> "Can you add a sunset dinner on day 4?"<br>
+      <span class="route">→ extracts {modification_node: itinerary, modification_target_day: 4}<br>
+      → post_vibe_router → mod shortcut → "itinerary_patch"<br>
+      → ItineraryPatchCrew → surgically adds sunset dinner to day 4 evening slot<br>
+      → Trippie: "Done — I've added a romantic sunset dinner on day 4 in Kyoto."</span>
+    </div>
+  </div>
+  <div class="arrow-down">▼</div>
+  <div class="journey-step">
+    <span class="num">10</span>
+    <div class="desc">
+      <strong>User:</strong> "Any good restaurants near my hotel?"<br>
+      <span class="route">→ NearbyRestaurantsCrew → TripAdvisor + OSM search<br>
+      → Trippie: "Here are 3 great spots within walking distance of Aman Tokyo..."</span>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>7. LLM Strategy</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <table>
+    <thead>
+      <tr><th>Model</th><th>Temperature</th><th>Used For</th><th>Why</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>GPT-4o-mini</strong></td><td>0.0 – 0.1</td><td>Extraction, routing, vibe profiling, flight search, suggestions</td><td>Fast, cheap, deterministic — perfect for structured JSON output</td></tr>
+      <tr><td><strong>GPT-4o</strong></td><td>0.2 – 0.7</td><td>Trippie conversation, destination ranking, itinerary building, hotel/flight selection</td><td>Smart, creative — needed for natural language and complex reasoning</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>8. Tool → Crew Mapping</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <div class="diagram-box">
+    <div class="mermaid">
+      flowchart LR
+        subgraph TOOLS["🔧 External Tools"]
+          FT["FlightSearchTool<br/>(Amadeus stub)"]
+          HT["HotelSearchTool<br/>(Booking.com stub)"]
+          DT["DestinationSearchTool<br/>(Custom DB stub)"]
+          TT["TripAdvisorTool<br/>(TripAdvisor stub)"]
+          OT["OSMAmenityTool<br/>(✅ LIVE Overpass API)"]
+        end
+
+        FT --> FC["FlightCrew"]
+        FT --> FMC["FlightModifyCrew"]
+        FT --> FTC["FlightTimeSearchCrew"]
+        FT --> SMC["SmartModCrew"]
+
+        HT --> HC["HotelCrew"]
+        HT --> HMC["HotelModifyCrew"]
+        HT --> SMC
+
+        DT --> DC["DestinationCrew"]
+
+        TT --> IC["ItineraryCrew"]
+        TT --> IPC["ItineraryPatchCrew"]
+        TT --> NRC["NearbyRestaurantsCrew"]
+        TT --> SMC
+
+        OT --> IC
+        OT --> NAC["NearbyAmenitiesCrew"]
+        OT --> NRC
+        OT --> SMC
+
+        style TOOLS fill:#56d36422,stroke:#56d364
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <h2>9. Key Design Patterns</h2>
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+
+  <div class="highlight">
+    <strong>1. Extraction ≠ Conversation</strong> — ExtractorAgent (cheap, deterministic) parses structured data; TrippieAgent (smart, creative) generates natural replies. This prevents the chatty agent from hallucinating data fields.
+  </div>
+  <div class="highlight">
+    <strong>2. Parallel Day Generation</strong> — ItineraryCrew creates N async tasks (one per day). A 7-day trip generates all 7 days simultaneously via <code>async_execution=True</code>, then an assembler stitches them together. 7 days ≈ same time as 1 day.
+  </div>
+  <div class="highlight">
+    <strong>3. Single Shared State</strong> — <code>TravelState</code> is the sole source of truth. Every crew reads via <code>to_crew_inputs()</code> and writes back via merge helpers in flow.py. No crew-to-crew direct communication.
+  </div>
+  <div class="highlight">
+    <strong>4. Multi-Level Routing</strong> — Simple map for obvious cases → LLM RouterAgent for ambiguous cases → modification short-circuits for post-plan changes. Graceful fallback at every level.
+  </div>
+  <div class="highlight">
+    <strong>5. Prompt Centralization</strong> — All 15+ prompts live in a single file (<code>prompts/prompts.py</code>). Agent configs in YAML paraphrase them. Never scattered across crew files.
+  </div>
+  <div class="highlight">
+    <strong>6. Pluggable API Tools</strong> — Each external API is a CrewAI <code>BaseTool</code> with Pydantic input validation. Currently stubbed with mock data; plug in real APIs by replacing the <code>_run()</code> method.
+  </div>
+
+</div>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    themeVariables: {
+      primaryColor: '#1f6feb',
+      primaryTextColor: '#e6edf3',
+      primaryBorderColor: '#30363d',
+      lineColor: '#58a6ff',
+      secondaryColor: '#21262d',
+      tertiaryColor: '#161b22',
+      fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif',
+      fontSize: '13px',
+    },
+    flowchart: { curve: 'basis', padding: 20 },
+  });
+</script>
+</body>
+</html>

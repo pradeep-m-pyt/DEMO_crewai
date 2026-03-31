@@ -1,0 +1,127 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trippie-crew"
+version = "1.0.0"
+description = "Trippie AI — CrewAI multi-agent travel planner"
+requires-python = ">=3.11"
+dependencies = [
+    # ── CrewAI core ────────────────────────────────────────────────────────
+    "crewai>=0.70.0",
+    "crewai-tools>=0.14.0",
+    # ── LLM providers ─────────────────────────────────────────────────────
+    "langchain-openai>=0.2.0",
+    "openai>=1.40.0",
+    # ── Data / validation ──────────────────────────────────────────────────
+    "pydantic>=2.0.0",
+    "pydantic-settings>=2.0.0",
+    # ── Observability ──────────────────────────────────────────────────────
+    "agentops>=0.3.0",
+    "structlog>=24.0.0",
+    # ── HTTP / API calls ───────────────────────────────────────────────────
+    "requests>=2.32.0",
+    "httpx>=0.27.0",
+    # ── Config & env ───────────────────────────────────────────────────────
+    "python-dotenv>=1.0.0",
+    "pyyaml>=6.0.0",
+    # ── Async ──────────────────────────────────────────────────────────────
+    "anyio>=4.0.0",
+    # ── MCP (Model Context Protocol) ───────────────────────────────────────
+    # fastmcp: the high-level Python framework for writing MCP servers.
+    # It wraps the lower-level mcp library and lets us define tools with
+    # simple @mcp.tool() decorators instead of boilerplate protocol code.
+    "fastmcp>=0.4.0",
+    # amadeus: official Amadeus Python SDK — kept as an optional reference.
+    # Our MCP server uses httpx directly so we have full control over
+    # async behaviour and token caching, but having the SDK installed lets
+    # developers cross-check the API using its REPL helpers.
+    "amadeus>=8.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-mock>=3.14.0",
+    "pytest-timeout>=2.3.0",
+    "ruff>=0.5.0",
+    "mypy>=1.10.0",
+    "types-requests>=2.32.0",
+    "types-pyyaml>=6.0.0",
+]
+
+api = [
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.30.0",
+]
+
+[project.scripts]
+trippie = "trippie.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trippie"]
+
+# ── Ruff (linting) ─────────────────────────────────────────────────────────────
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "UP",   # pyupgrade
+    "N",    # pep8-naming
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+    "B008",   # do not perform function calls in default arguments
+    "N805",   # first argument of method should be named 'self' (conflicts with crewai patterns)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101"]  # allow assert in tests
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+# ── Mypy (type checking) ───────────────────────────────────────────────────────
+[tool.mypy]
+python_version = "3.11"
+strict = false                   # start lenient, tighten per-module
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true    # many crewai internals lack stubs
+exclude = ["tests/"]
+
+[[tool.mypy.overrides]]
+module = ["crewai.*", "agentops.*", "langchain.*"]
+ignore_missing_imports = true
+
+# ── Pytest ─────────────────────────────────────────────────────────────────────
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+timeout = 300
+markers = [
+    "unit: fast tests with no LLM calls",
+    "integration: tests that call the LLM (slow)",
+    "e2e: full flow tests (very slow)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning:crewai.*",
+    "ignore::DeprecationWarning:langchain.*",
+]
+
+[tool.uv.workspace]
+members = [
+    "trippie_crew",
+]

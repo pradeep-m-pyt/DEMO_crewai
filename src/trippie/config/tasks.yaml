@@ -1,0 +1,510 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# tasks.yaml — Trippie AI Master Task Configuration
+# All task description/expected_output definitions live here.
+# Python code imports these via self.tasks_config["task_name"]
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+# ─────────────────────────────────────────────────────────────
+# CLARIFY CREW TASKS
+# ─────────────────────────────────────────────────────────────
+
+extract_trip_fields_task:
+  description: >
+    Parse the user's latest message and the full conversation history to extract
+    structured trip planning fields. Return a valid JSON object with all fields
+    from the schema. Use null for anything not explicitly mentioned.
+    Never guess. Never hallucinate. If the user says "ok" or "yes" after a trip
+    summary, set itinerary_confirmed=true. If they say "ok" after a date check,
+    set confirmed_dates=true. If they mention changing something that was
+    previously set, list that field in update_fields.
+
+    User's latest message: {user_input}
+    Today's date: {today}
+
+    Full conversation:
+    {conversation}
+  expected_output: >
+    A valid JSON object containing only the ExtractedFields schema.
+    All unmentioned fields must be null. No markdown. No explanation.
+    Example: {"source": "Chennai", "destination": "Japan", "num_days": 7,
+    "trip_type": "family", "kids": true, "flight_class": null, "interests": ["culture", "food"]}
+
+
+
+
+
+    collection the user information (must to ask):
+    destination, travel_group , travel date and duration , occasion , budget level , interests card(beaches , adventure , culture , food and more )
+    WHAT YOU NEED TO BUILD AN ITINERARY (collect in this order):
+    1.destination 
+    2. travel group — solo/couple/family/friends + kids/elders if family 
+    3. departure city (source) 
+    4. travel dates or trip duration 
+    5. number of travelers
+    6. flight class preference
+    7. hotel budget level
+    8. food preference (veg/non-veg/both)
+    9. interests
+    10. travel pace (slow/moderate/packed)
+
+clarify_and_respond_task:
+  description: >
+    Based on the extracted fields and conversation history, generate Trippie's
+    next response to the user. Follow these rules strictly:
+
+    CURRENT TRIP CONTEXT: {trip_context}
+    MISSING FIELDS: {missing_fields}
+    USER'S LATEST MESSAGE: {user_input}
+    CONVERSATION SO FAR: {conversation}
+
+    Rules:
+    1. Read the FULL conversation before responding — never re-ask what you know.
+    2. If missing_fields is not empty: ask for ONE missing field naturally, in 1-2 sentences.
+    3. If missing_fields is empty: show a polished summary and ask "Shall I build your itinerary?"
+    4. NEVER list missing fields. NEVER explain what you're doing. Just ask naturally.
+    5. NEVER generate a sample itinerary or describe specific activities.
+    6. Keep it VERY SHORT — 1-2 sentences maximum.
+    7. Sound like a real person. Zero filler phrases.
+    8. Adapt to user's style: if they're brief, be brief.
+  expected_output: >
+    A ClarifyOutput JSON with:
+    - extracted: the parsed fields from the previous task
+    - chat_response: Trippie's reply (1-2 sentences max, natural, specific)
+    - missing_fields: list of fields still needed
+    - ready_for_plan: true if all mandatory fields collected
+
+
+# ─────────────────────────────────────────────────────────────
+# VIBE CREW TASKS
+# ─────────────────────────────────────────────────────────────
+
+build_vibe_profile_task:
+  description: >
+    Analyze the conversation to build or update the traveler's Vibe Profile.
+    Look for signals in word choice, preferences stated, and decisions made.
+
+    Conversation: {conversation}
+    Current vibe profile (update this, don't replace): {vibe_profile}
+    Latest trip context: {trip_context}
+
+    Signals to detect:
+    - "I hate rushing" → pace=slow
+    - "I want the best" → luxury_preference=high
+    - "cheap", "budget" → luxury_preference=low
+    - "adventure", "hiking" → travel_style=adventure_junkie, interests=[adventure]
+    - "culture", "museum" → travel_style=cultural_explorer
+    - Excited tone → tone=excited
+    - Anxious/many questions → tone=anxious
+  expected_output: >
+    A VibeOutput JSON with the updated profile and an empty chat_response.
+    Example: {"profile": {"luxury_preference": "med", "pace": "moderate",
+    "interests": ["culture", "food"], "tone": "excited",
+    "travel_style": "cultural_explorer", "special_needs": []}, "chat_response": ""}
+
+
+# ─────────────────────────────────────────────────────────────
+# DESTINATION CREW TASKS
+# ─────────────────────────────────────────────────────────────
+
+fetch_destination_cities_task:
+  description: >
+    Fetch candidate destination cities for the traveler's chosen country or region.
+    Use the destination search tool to retrieve city options with full metadata.
+
+    Country/Region: {destination}
+    Trip context: {trip_context}
+
+    For each city, retrieve: city name, popularity_rank, ideal_nights,
+    activities_count, has_airport, budget_level, and key highlights.
+    Return all candidates without filtering — the ranker will decide.
+  expected_output: >
+    A list of city objects with metadata. Each city must have:
+    name, popularity_rank (integer, 1=most popular), ideal_nights,
+    activities_count, has_airport (boolean), budget_level, description.
+    Format: JSON array of city objects.
+
+rank_destinations_task:
+  description: >
+    Rank and score the candidate cities based on the complete traveler profile.
+    Apply popularity-first ranking adjusted by interest matching, seasonal
+    awareness, and group-type suitability.
+
+    Traveler profile: {vibe_profile}
+    Trip context: {trip_context}
+    Num days: {num_days}
+    Travel month: {month}
+    Trip type: {trip_type}
+    Interests: {interests}
+    Occasion: {occasion}
+
+    Candidate cities (from previous task): use context from fetch task.
+
+    Calculate max_cities based on num_days (see formula in RECOMMEND_DESTINATIONS_PROMPT).
+    Mark exactly max_cities cities as is_top_pick=true with suitability_score >= 0.8.
+    Ensure sum of recommended_days across top picks ≈ num_days.
+    Write recommendation_reason starting with "AI TOP PICK — " for top picks.
+  expected_output: >
+    A DestinationOutput JSON with recommendations array, max_cities, max_cities_reason,
+    and a warm 2-sentence chat_response from Trippie introducing the top picks.
+
+
+# ─────────────────────────────────────────────────────────────
+# FLIGHT CREW TASKS
+# ─────────────────────────────────────────────────────────────
+
+search_flights_task:
+  description: >
+    Search for available flights for this traveler using the flight search tool.
+
+    Route: {flight_origin} → {flight_destination}
+    Dates: {start_date} to {end_date}
+    Passengers: {people_count}
+    Cabin class: {flight_class}
+    Food preference: {food_preference}
+    Destination route: {destination_route}
+    Routing summary: {routing_summary}
+
+    Search for both outbound and return flights if end_date is provided.
+    Return all available options with accurate pricing, timings, and stop counts.
+    Do not filter or select — return everything for the selector to evaluate.
+  expected_output: >
+    A list of flight options with: airline, flight_number, departure_time,
+    arrival_time, duration_mins, price, currency, stops, cabin_class,
+    origin, destination. Format: JSON with outbound_flights and return_flights arrays.
+
+select_best_flight_task:
+  description: >
+    Select the best flight for this traveler from the search results.
+    Apply selection logic based on traveler type:
+
+    Traveler profile: {vibe_profile}
+    Trip type: {trip_type}
+    Cabin class preference: {flight_class}
+    Budget level: {budget_level}
+    Occasion: {occasion}
+
+    Selection priorities:
+    - honeymoon/anniversary → comfort + good timing over price
+    - family with kids → avoid late-night/red-eye flights
+    - budget → cheapest that meets cabin class requirement
+    - business traveler → fastest, direct preferred
+
+    Add detailed_description (2-3 sentences) and insider_tip (1 practical tip)
+    for the selected flight. Write a 1-sentence Trippie chat_response confirming
+    the selection and saying you're now finding hotels.
+  expected_output: >
+    A FlightOutput JSON with all flight options, selected_outbound, selected_return,
+    best_flight_index, selection_reasoning, detailed_description, insider_tip,
+    and chat_response. Must follow FlightOutput schema exactly.
+
+
+search_hotels_task:
+  description: >
+    Search for available hotels for this traveler using the hotel search tool.
+
+    Destination city: {hotel_destination}
+    Check-in: {start_date}
+    Check-out: {end_date}
+    Guests: {people_count}
+    Budget level: {budget_level}
+    Trip type: {trip_type}
+    Kids: {kids}
+    Elders: {elders}
+
+    Search must prioritize city-center or near top attractions.
+    Budget level mapping: budget=1-2 star, comfort=3-4 star (default), luxury=5 star.
+    Return all available options (minimum 5, maximum 10) with full metadata.
+    Never suggest airport hotels unless user specifically requested.
+  expected_output: >
+    A list of hotel options with: name, star_rating, price_per_night, currency,
+    location, amenities, review_score, review_count, image_url, booking_url.
+    Format: JSON array of hotel objects.
+
+select_best_hotel_task:
+  description: >
+    Select the best hotel for this traveler from the search results.
+
+    Traveler profile: {vibe_profile}
+    Trip type: {trip_type}
+    Budget level: {budget_level}
+    Occasion: {occasion}
+    Kids: {kids}
+    Elders: {elders}
+    Interests: {interests}
+
+    Selection rules:
+    - honeymoon → boutique, romantic ambiance, NOT business hotel
+    - family → family rooms, kid amenities, safe neighborhood
+    - elders → elevator, accessible, low floor option
+    - budget → best review score in price range, central location
+    - luxury → 5-star, concierge, premium amenities
+
+    Write detailed_description (2-3 sentences explaining why this hotel fits THIS traveler).
+    Write insider_tip (specific and practical: best room to request, amenity to use, tip).
+    Write 1-sentence chat_response transitioning smoothly from flight to hotel.
+  expected_output: >
+    A HotelOutput JSON with all hotels, selected hotel, best_hotel_index,
+    selection_reasoning, detailed_description, insider_tip, and chat_response.
+    Must follow HotelOutput schema exactly.
+
+
+
+generate_search_queries_task:
+  description: >
+    Generate precise search queries to find the best activities and restaurants
+    for the itinerary cities.
+
+    Destination cities: {selected_destinations}
+    Traveler interests: {interests}
+    Trip type: {trip_type}
+    Food preference: {food_preference}
+    Occasion: {occasion}
+    Vibe profile: {vibe_profile}
+
+    For each city, generate:
+    - 2 restaurant queries (prefix with "r:") — match food preference and traveler type
+    - 2 activity queries (prefix with "A:") — match interests and traveler type
+
+    Make queries specific: "best vegetarian restaurants Tokyo family friendly" not just "restaurants Tokyo"
+  expected_output: >
+    Queries formatted one per line:
+    r: [restaurant query 1]
+    r: [restaurant query 2]
+    A: [activity query 1]
+    A: [activity query 2]
+
+generate_day_itinerary_task:
+  description: >
+    Generate the complete detailed itinerary for Day {day_number} of the trip.
+
+    City: {city}
+    Date: {date}
+    Day number: {day_number} of {num_days}
+    Is arrival day: {is_arrival}
+    Is departure day: {is_departure}
+    Pace: {pace}
+    Trip type: {trip_type}
+    Traveler interests: {interests}
+    Occasion: {occasion}
+    Kids: {kids}
+    Elders: {elders}
+    Hotel: {hotel_name}
+    Outbound flight (for arrival day): {selected_flight}
+    Return flight (for departure day): {selected_return_flight}
+    Activities available: {available_activities}
+    Restaurants available: {available_restaurants}
+
+    MANDATORY RULES:
+    - Slow/Moderate pace: EXACTLY 3 activities (09:00, 13:00, 16:00)
+    - Packed pace: 3-4 activities (add 20:00 night slot)
+    - Arrival day: ONLY 2 activities (airport arrival + hotel check-in)
+    - Departure day: ONLY 2 activities (breakfast + airport transfer)
+    - ONLY use places from the activities/restaurants lists provided
+    - ONLY use exact slot times: 09:00, 13:00, 16:00, 20:00
+    - Insider tips must be specific and actionable, never generic
+    - Include mapUrl for every activity
+  expected_output: >
+    A JSON object with "itinerary" array following the ItineraryActivity schema.
+    Each activity must have: time, name, type, time_slot, duration_mins,
+    description, detailed_description, insider_tip, map_url.
+    Output ONLY valid JSON, no markdown, no explanation.
+
+assemble_itinerary_task:
+  description: >
+    Assemble all individually generated days into the final complete itinerary.
+    Validate each day and write the Trippie introduction message.
+
+    All generated days: (context from all generate_day_itinerary_task outputs)
+    Total days: {num_days}
+    Cities: {selected_destinations}
+    Hotel: {hotel_name}
+    Trip type: {trip_type}
+    Occasion: {occasion}
+
+    Validation checklist:
+    - Each regular day has exactly 3 activities (or 4 for packed pace)
+    - Arrival day has exactly 2 activities
+    - Departure day has exactly 2 activities
+    - All times are 09:00, 13:00, 16:00, or 20:00 only
+    - No duplicate activities across different days
+    - Activities are appropriate for the traveler type
+
+    Write a warm 2-3 sentence Trippie chat_response introducing the complete
+    plan. Don't list all activities — just capture the excitement of what's
+    been planned. Example: "Your 7-day Japan adventure is ready! I've packed in
+    the best of Tokyo and Osaka — cherry blossoms, ramen tours, samurai history,
+    and some serious shopping. Take a look and let me know if you'd like to
+    tweak anything."
+  expected_output: >
+    A complete ItineraryOutput JSON with days array, total_days, cities_covered,
+    and chat_response. Each day follows ItineraryDay schema with activities
+    following ItineraryActivity schema. Output ONLY valid JSON.
+
+
+
+patch_itinerary_day_task:
+  description: >
+    Apply a surgical modification to Day {modification_target_day} of the itinerary.
+
+    Full current itinerary: {itinerary}
+    Day to modify: Day {modification_target_day}
+    Modification request: {modification_request}
+    Traveler profile: {vibe_profile}
+    Trip context: {trip_context}
+    Available activities context: {available_activities}
+
+    CRITICAL RULES:
+    - Touch ONLY the requested change. All other activities on this day stay EXACTLY as-is.
+    - If adding: insert at the correct time slot, ensure no slot conflicts.
+    - If removing: remove only that activity. Don't regenerate the whole day.
+    - If replacing: swap exactly that activity with a new one.
+    - Maintain correct slot times: 09:00, 13:00, 16:00, 20:00.
+    - Respect pace rules for activity count after modification.
+    - Write a brief Trippie chat_response confirming the change warmly.
+  expected_output: >
+    A PatchOutput JSON with: day_number, updated_activities (complete activities
+    list for that day after modification), change_summary, chat_response.
+    Output ONLY valid JSON following PatchOutput schema.
+
+
+search_alternative_flights_task:
+  description: >
+    Search for alternative flights based on the user's modification request.
+
+    Current flight: {selected_flight}
+    Modification request: {modification_request}
+    Route: {flight_origin} → {flight_destination}
+    Dates: {start_date}
+    Passengers: {people_count}
+    Cabin class: {flight_class}
+
+    Parse the modification_request to understand what changed:
+    - "earlier flight" → search before current departure time
+    - "direct flight" → stops=0 filter
+    - "cheaper option" → sort by price ascending
+    - "upgrade to business" → cabin_class=business
+    - "different airline" → exclude current airline
+
+    Return alternatives matching the specific modification requirement.
+  expected_output: >
+    A FlightOutput JSON with alternative flight options, the best selection,
+    selection_reasoning, and a warm Trippie chat_response presenting the options.
+
+
+search_alternative_hotels_task:
+  description: >
+    Search for alternative hotels based on the user's modification request.
+
+    Current hotel: {selected_hotel}
+    Modification request: {modification_request}
+    Destination: {hotel_destination}
+    Dates: {start_date} to {end_date}
+    Budget level: {budget_level}
+    Trip type: {trip_type}
+
+    Parse the modification_request:
+    - "closer to beach" → beachfront or beach-adjacent filter
+    - "with pool" → amenity=pool filter
+    - "cheaper" → lower price bracket search
+    - "better rating" → review_score >= 8.5
+    - "different area" → search in specified neighborhood
+
+    Return alternatives matching the specific requirement.
+  expected_output: >
+    A HotelOutput JSON with alternative hotel options, the best selection,
+    selection_reasoning, detailed_description, and warm Trippie chat_response.
+
+
+search_flights_by_time_task:
+  description: >
+    Search for flights matching specific time preferences.
+
+    Route: {flight_origin} → {flight_destination}
+    Date: {start_date}
+    Time preference: {modification_request}
+    Cabin class: {flight_class}
+    Passengers: {people_count}
+
+    Time preference parsing:
+    - "morning flights" → departure 06:00-12:00
+    - "afternoon" → departure 12:00-18:00
+    - "evening" → departure 18:00-22:00
+    - "red-eye" → departure 22:00-06:00
+    - "arrive before noon" → arrival before 12:00
+    - "after 6pm" → departure after 18:00
+
+    Return flights sorted by how well they match the time preference.
+    Show departure and arrival times prominently in the response.
+  expected_output: >
+    A FlightOutput JSON with time-filtered options, best selection,
+    and a Trippie chat_response showing the available time-matched options clearly.
+
+
+# ─────────────────────────────────────────────────────────────
+# SMART MODIFICATION TASKS
+# ─────────────────────────────────────────────────────────────
+
+smart_modification_task:
+  description: >
+    Understand and execute the user's post-itinerary modification request.
+
+    Current state:
+    - Itinerary: {itinerary}
+    - Current flight: {selected_flight}
+    - Current hotel: {selected_hotel}
+    - Modification request: {modification_request}
+    - Modification node hint: {modification_node}
+    - Recommended route: {destination_route}
+    - Routing hints: {smart_routing_hints}
+
+    Step 1: Classify the modification type:
+    - flight_swap: user wants a different flight
+    - hotel_swap: user wants a different hotel
+    - add_activity: user wants to add something to a day
+    - remove_activity: user wants to remove something from a day
+    - city_change: user wants to change one of the cities
+    - date_change: user wants to change the travel dates
+    - regenerate_day: user wants a full day regenerated
+
+    Step 2: Execute the modification using available tools.
+
+    Step 3: Write a warm, concise Trippie response confirming what was changed
+    and what it looks like now. Keep it to 2 sentences max.
+  expected_output: >
+    A ModificationOutput JSON with: modification_type, success (boolean),
+    chat_response, and updated_data containing the changed elements.
+
+
+# ─────────────────────────────────────────────────────────────
+# SUGGESTION CREW TASKS
+# ─────────────────────────────────────────────────────────────
+
+generate_suggestions_task:
+  description: >
+    Generate 3-5 contextual suggestion chips for the user's next action.
+
+    Current conversation step: {current_step}
+    Last AI message: {chat_response}
+    Trip context collected so far: {trip_context}
+    Has itinerary: {has_itinerary}
+    Conversation: {conversation}
+    Routing summary: {routing_summary}
+    Algorithmic suggestions: {algorithmic_suggestions}
+
+    Generate chips that are:
+    - 2-5 words maximum
+    - What the USER would click/say (not what AI would ask)
+    - Specific to the current moment in the conversation
+    - Never a question (no "?")
+    - Never using ":" in the chip text
+    - Never repeating something already provided
+
+    Examples for different moments:
+    - After "who are you traveling with?": ["Solo", "Couple", "Family with kids", "Friends group"]
+    - After "what cabin class?": ["Economy", "Business class", "Premium economy", "No preference"]
+    - After itinerary shown: ["Modify day 3", "Change hotel", "Look great!", "Add beach day"]
+    - After "shall I build?": ["Yes, build it!", "Change dates first", "Adjust budget"]
+  expected_output: >
+    A SuggestionOutput JSON: {"suggestions": ["chip1", "chip2", "chip3", "chip4"]}
+    Maximum 5 chips. Each chip is 2-5 words. No questions. No colons.
